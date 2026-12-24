@@ -1,47 +1,43 @@
 <!doctype html>
 <html lang="ru">
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<style>body{margin:0}</style>
-<title>Своя игра на двоих</title>
-<meta name="claude:search" content="Своя игра, викторина в духе Jeopardy на двух игроков. Пять разделов по программе 7 класса, по пять вопросов стоимостью от 10 до 50 баллов. Можно играть по очереди на одном устройстве или онлайн.">
-<meta name="claude:viewport-fit-sides" content="cover">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@600;800&family=Onest:wght@400;600&display=swap">
-<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Своя игра</title>
 <style>
-/* layout: score bar, then one band per category with five value tiles */
-:root{color-scheme:dark;--bg:#0d1440;--panel:#18215c;--tile:#2433a0;--fg:#f3f4ff;--mut:#aab1e8;--gold:#ffcb3d;--ok:#3ddc97;--bad:#ff6b7a;--p2:#5ed3ff}
-body{background:var(--bg);color:var(--fg);font:16px/1.45 Onest,system-ui,sans-serif}
-main{max-width:760px;margin:0 auto;padding-block:20px 40px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:14px}
-h1,h2,.num{font-family:Unbounded,Onest,system-ui,sans-serif}
-h1{margin:0;font-size:clamp(28px,8vw,44px);color:var(--gold);text-align:center}
-h2{margin:0 0 6px;font-size:14px}
-p{margin:0}
-button,input{font:inherit;border-radius:10px;border:0;padding:12px 14px}
-button{background:var(--tile);color:var(--fg);cursor:pointer;font-weight:600}
+:root{--bg:#0c1238;--panel:#19215a;--tile:#3043c4;--fg:#f4f5ff;--mut:#a9b1ea;--gold:#ffcb3d;--blue:#5ed3ff;--ok:#3ddc97;--bad:#ff6b7a}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(circle at 50% -10%,#2a37a0,var(--bg) 60%) fixed var(--bg);color:var(--fg);font:16px/1.4 system-ui,sans-serif;min-height:100vh}
+main{max-width:640px;margin:0 auto;padding:calc(16px + env(safe-area-inset-top)) 14px 40px;display:flex;flex-direction:column;gap:12px}
+h1{margin:4px 0;text-align:center;color:var(--gold);font-size:38px;font-weight:900;text-shadow:0 3px 0 #7a5600}
+h2,p{margin:0}h2{font-size:14px;color:var(--mut)}
+button,input{font:inherit;border:0;border-radius:14px;padding:14px;width:100%}
+input{background:var(--fg);color:var(--bg);font-size:17px}
+button{background:var(--tile);color:var(--fg);font-weight:700;cursor:pointer;touch-action:manipulation}
+button:active:not(:disabled){transform:scale(.96)}
 button:disabled{cursor:default;opacity:.55}
-button:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
-input{background:var(--fg);color:var(--bg);width:100%;box-sizing:border-box}
-.main{background:var(--gold);color:var(--bg)}
-.card{background:var(--panel);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:10px}
+.gold{background:var(--gold);color:var(--bg)}
+.ghost{background:transparent;color:var(--mut);text-decoration:underline}
+.card{background:var(--panel);border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:10px}
 .scores{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.score{background:var(--panel);border-radius:14px;padding:10px;text-align:center;border:3px solid transparent;min-width:0;overflow-wrap:anywhere}
-.score.on{border-color:var(--gold)}
-.score .num{font-size:28px;color:var(--gold)}
-.score:last-child .num{color:var(--p2)}
+.score{background:var(--panel);border-radius:18px;padding:10px;text-align:center;border:3px solid transparent;min-width:0;overflow-wrap:anywhere}
+.score.on{border-color:var(--gold);box-shadow:0 0 18px #ffcb3d66}
+.score b{display:block;font-size:34px;color:var(--gold)}.score:last-child b{color:var(--blue)}
+.score small{color:var(--mut)}
 .row{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
-.row button{font-family:Unbounded,Onest,sans-serif;color:var(--gold);padding:14px 0}
-.row button:disabled{background:var(--panel)}
-.q{font-size:20px;font-weight:600}
-.opt{text-align:left}
-.opt.ok{background:var(--ok);color:var(--bg);opacity:1}
-.opt.bad{background:var(--bad);color:var(--bg);opacity:1}
-.note{color:var(--mut);font-size:14px;text-align:center}
+.row button{padding:16px 0;color:var(--gold);font-size:19px;box-shadow:0 4px 0 #1b2675}
+.row button:disabled{background:var(--panel);box-shadow:none}
+.q{font-size:22px;font-weight:700}
+.opt{text-align:left}.opt.ok{background:var(--ok);color:var(--bg);opacity:1}.opt.bad{background:var(--bad);color:var(--bg);opacity:1}
+.note{text-align:center;color:var(--mut);font-size:14px}
+.turn{text-align:center;font-weight:800;font-size:18px}
+i.c{position:fixed;top:-12px;width:9px;height:14px;animation:fall 2.8s linear forwards;pointer-events:none}
+@keyframes fall{to{transform:translateY(105vh) rotate(700deg)}}
+@media (prefers-reduced-motion:reduce){i.c{display:none}}
 </style>
-<main id="app"><h1>Своя игра</h1></main>
+<main id="app"></main>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script>
-(() => {
-// Первый вариант в каждом вопросе правильный, порядок перемешивается при показе
 const C = [
 ["Алгебра",[
 ["Чему равно 2³?","8","6","9","5"],
@@ -74,179 +70,173 @@ const C = [
 ["Каким прибором измеряют атмосферное давление?","Барометр","Термометр","Гигрометр","Анемометр"],
 ["Какой жёлоб самый глубокий в мире?","Марианский","Пуэрто-Рико","Яванский","Курило-Камчатский"]]]
 ];
-const $ = document.getElementById('app');
-let mode = null, S = null, client = null, base = '', isHost = false, myName = '', note = '';
-let room = location.hash.slice(1).replace(/[^a-z0-9]/gi,'');
-let me = Math.random().toString(36).slice(2,12);
 
-const fresh = () => ({names:['',''], ids:['',''], scores:[0,0], used:[], turn:0, cur:null});
+// Два публичных сервера сразу: если один не отвечает, игра идёт через другой
+const BROKERS = ['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'];
+const $ = document.getElementById('app');
+const store = {get(k){try{return localStorage.getItem(k)}catch(e){return null}}, set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+const rnd = () => Math.random().toString(36).slice(2,10);
+const me = store.get('si-id') || rnd(); store.set('si-id', me);
+let room = location.hash.slice(1).replace(/[^a-z0-9]/gi,'');
+let S = null, mode = null, clients = [], seen = {}, lastSend = 0, note = '', joining = null, slow = false, celebrated = 0, lastHtml = '';
+const fresh = () => ({rev:1, names:['',''], ids:['',''], scores:[0,0], used:[], turn:0, cur:null});
 const clone = o => JSON.parse(JSON.stringify(o));
 const order = i => { const a=[0,1,2,3]; let s=i*7+3; for(let k=3;k>0;k--){ s=(s*31+17)%101; const j=s%(k+1); [a[k],a[j]]=[a[j],a[k]]; } return a; };
+const base = () => 'svoyaigra7v2/' + room;
+const linked = () => clients.some(c => c.connected);
+const mySeat = () => S ? S.ids.indexOf(me) : -1;
+const online = p => S.ids[p] === me || Date.now() - (seen[S.ids[p]] || 0) < 12000;
+const may = p => mode === 'local' || (mySeat() === p && !S.ids.includes(''));
+const save = () => { if(mode === 'online' && S) store.set('si-room-'+room, JSON.stringify(S)); };
 
-function el(tag, cls, text, on){
-  const e = document.createElement(tag);
-  if(cls) e.className = cls;
-  if(text !== undefined) e.textContent = text;
-  if(on) e.onclick = on;
-  return e;
+function pub(topic, obj, retain){ const m = JSON.stringify(obj); clients.forEach(c => { if(c.connected) c.publish(base()+topic, m, {qos:retain?1:0, retain:!!retain}); }); }
+function sendState(){ if(S){ lastSend = Date.now(); pub('/state', S, true); } }
+function ping(){ if(mode === 'online') pub('/ping', {id:me, rev:S ? S.rev : 0}); }
+
+function connect(){
+  clients.forEach(c => c.end(true));
+  clients = BROKERS.map(url => {
+    const c = mqtt.connect(url, {clientId:'si'+me+rnd(), keepalive:15, reconnectPeriod:2000, connectTimeout:8000});
+    c.on('connect', () => c.subscribe([base()+'/state', base()+'/ping'], {qos:1}, () => { sendState(); ping(); render(); }));
+    c.on('message', (topic, data) => {
+      let m; try { m = JSON.parse(data.toString()); } catch(e){ return; }
+      if(topic.endsWith('/ping')){
+        if(m.id === me) return;
+        seen[m.id] = Date.now();
+        if(S && m.rev < S.rev && Date.now() - lastSend > 1500) sendState();
+      } else receive(m);
+      render();
+    });
+    c.on('close', () => render());
+    c.on('error', () => {});
+    return c;
+  });
 }
-const add = (p, ...kids) => { p.append(...kids); return p; };
+function receive(m){
+  if(!m || !Array.isArray(m.ids) || !Array.isArray(m.used)) return;
+  const a = JSON.stringify(m), b = S && JSON.stringify(S);
+  if(a === b){ tryJoin(); return; }
+  if(!S || m.rev > S.rev || (m.rev === S.rev && a < b)){ S = m; save(); tryJoin(); }
+  else if(Date.now() - lastSend > 1500) sendState();
+}
+function tryJoin(){
+  if(joining === null || !S) return;
+  let seat = mySeat();
+  if(seat < 0){
+    seat = S.ids.indexOf('');
+    if(seat < 0) seat = S.names.findIndex((n,p) => n === joining && !online(p));
+    if(seat < 0){ note = 'Оба места заняты. Если это были вы, введите то же имя и попробуйте через 15 секунд.'; return; }
+    const n = clone(S); n.ids[seat] = me; n.names[seat] = joining; joining = null; note = ''; commit(n);
+  } else { joining = null; note = ''; }
+}
 
-function commit(next){
-  if(mode === 'local'){ S = next; return render(); }
-  next.rev = (S.rev||0) + 1;
-  if(isHost){ S = next; save(); send(); }
-  else client.publish(base+'/act', JSON.stringify({from:me, rev:S.rev, next}), {qos:1});
+function commit(n){
+  n.rev = S.rev + 1; S = n;
+  if(mode === 'online'){ save(); sendState(); }
   render();
 }
-const mySeat = () => mode === 'local' ? null : S.ids.indexOf(me);
-const may = p => mode === 'local' || mySeat() === p;
-
 function pick(i){ const n = clone(S); n.cur = {i, who:n.turn, first:n.turn, wrong:[], done:false, win:-1}; commit(n); }
 function answer(o){
-  const n = clone(S), c = n.cur, val = (c.i % 5 + 1) * 10;
-  if(o === 0){ n.scores[c.who] += val; c.done = true; c.win = c.who; n.turn = c.who; }
-  else {
-    c.wrong.push(o);
-    if(c.wrong.length === 1) c.who = 1 - c.who;
-    else { c.done = true; n.turn = 1 - c.first; }
-  }
+  const n = clone(S), c = n.cur;
+  if(o === 0){ n.scores[c.who] += (c.i%5+1)*10; c.done = true; c.win = c.who; n.turn = c.who; }
+  else { c.wrong.push(o); if(c.wrong.length === 1) c.who = 1 - c.who; else { c.done = true; n.turn = 1 - c.first; } }
   commit(n);
 }
 function next(){ const n = clone(S); n.used.push(n.cur.i); n.cur = null; commit(n); }
-function restart(){ const n = fresh(); n.names = S.names; n.ids = S.ids; commit(n); }
-
-function menu(){
-  const out = [];
-  if(!room){
-    const a = el('input'); a.id='n1'; a.placeholder='Имя первого игрока'; a.maxLength=16;
-    const b = el('input'); b.id='n2'; b.placeholder='Имя второго игрока'; b.maxLength=16;
-    out.push(add(el('div','card'), el('h2','','Вдвоём на одном телефоне'), a, b,
-      el('button','', 'Играть здесь', () => { mode='local'; S=fresh(); S.names=[a.value.trim()||'Игрок 1', b.value.trim()||'Игрок 2']; render(); })));
-  }
-  const c = el('input'); c.id='n3'; c.placeholder='Ваше имя'; c.maxLength=16;
-  const go = el('button','main', room ? 'Присоединиться к другу' : 'Создать игру и получить ссылку', () => start(c.value.trim()));
-  go.disabled = !window.mqtt;
-  out.unshift(add(el('div','card'), el('h2','', room ? 'Вас пригласили в игру' : 'Онлайн с другом'), c, go));
-  if(!window.mqtt) out.push(el('p','note','Онлайн не загрузился. Проверьте интернет и обновите страницу.'));
-  return out;
-}
-
-const save = () => { try { sessionStorage.setItem('si', JSON.stringify({room, S, name:myName})); } catch(e){} };
-const send = () => client.publish(base+'/state', JSON.stringify(S), {qos:1, retain:true});
+function again(){ const n = clone(S); n.scores=[0,0]; n.used=[]; n.cur=null; n.turn=1-n.turn; commit(n); }
 
 function start(name){
-  myName = name || (room ? 'Гость' : 'Игрок 1');
+  if(!window.mqtt){ note = 'Нет интернета. Обновите страницу.'; return render(); }
+  mode = 'online'; store.set('si-name', name);
   if(!room){
-    isHost = true; room = Math.random().toString(36).slice(2,10);
-    S = fresh(); S.rev = 1; S.ids[0] = me; S.names[0] = myName;
-    history.replaceState(null,'','#'+room); save();
+    room = rnd(); history.replaceState(null,'','#'+room);
+    S = fresh(); S.ids[0] = me; S.names[0] = name || 'Игрок 1'; save();
+  } else {
+    try { S = JSON.parse(store.get('si-room-'+room)); } catch(e){ S = null; }
+    joining = name || 'Гость'; slow = false;
+    setTimeout(() => { slow = true; render(); }, 8000);
   }
-  connect();
+  connect(); tryJoin(); render();
 }
+function local(){ mode = 'local'; S = fresh(); S.names = ['Игрок 1','Игрок 2']; S.ids = ['a','b']; render(); }
+function leave(){ location.href = location.href.split('#')[0]; if(location.hash) setTimeout(() => location.reload(), 50); }
 
-function connect(){
-  mode = 'online'; base = 'svoyaigra7/' + room;
-  if(!S){ S = fresh(); note = 'Подключаемся… Друг должен держать игру открытой.'; }
-  client = mqtt.connect('wss://broker.emqx.io:8084/mqtt', {clientId:'si_'+me+Math.random().toString(36).slice(2,6)});
-  const hello = () => client.publish(base+'/join', JSON.stringify({id:me, name:myName}), {qos:1});
-  client.on('connect', () => {
-    client.subscribe(isHost ? [base+'/join', base+'/act'] : [base+'/state'], {qos:1}, () => isHost ? send() : hello());
-  });
-  client.on('message', (topic, data) => {
-    let m; try { m = JSON.parse(data.toString()); } catch(e){ return; }
-    if(!isHost){
-      if(!m.ids || (m.rev||0) < (S.rev||0)) return;
-      S = m; note = '';
-      if(!S.ids.includes(me)){ if(S.ids.includes('')) hello(); else note = 'Оба места уже заняты.'; }
-    } else if(topic.endsWith('/join')){
-      if(S.ids[1] && S.ids[1] !== m.id) return send();
-      S.ids[1] = m.id; S.names[1] = String(m.name).slice(0,16); S.rev++; save(); send();
-    } else {
-      if(m.from !== S.ids[1] || m.rev !== S.rev) return send();
-      S = m.next; save(); send();
-    }
-    render();
-  });
-  client.on('offline', () => { note = 'Нет связи, переподключаемся…'; render(); });
-  client.on('reconnect', () => {});
-  render();
-}
+function el(tag, cls, text, on){ const e = document.createElement(tag); if(cls) e.className = cls; if(text !== undefined) e.textContent = text; if(on) e.onclick = on; return e; }
+const add = (p, ...k) => { p.append(...k); return p; };
 
 function invite(){
   const url = location.href.split('#')[0] + '#' + room;
-  const i = el('input'); i.value = url; i.readOnly = true; i.id = 'link';
-  const b = el('button','main','Скопировать ссылку', () => {
-    i.select();
-    navigator.clipboard?.writeText(url).then(() => b.textContent = 'Скопировано', () => {});
+  const b = el('button','gold','📨 Отправить ссылку другу', async () => {
+    try { if(navigator.share){ await navigator.share({title:'Своя игра', url}); return; } await navigator.clipboard.writeText(url); b.textContent = 'Ссылка скопирована'; }
+    catch(e){ if(e.name !== 'AbortError') b.textContent = 'Скопируйте ссылку из поля ниже'; }
   });
-  return add(el('div','card'), el('h2','','Отправьте ссылку другу'), i, b);
+  const i = el('input'); i.readOnly = true; i.value = url; i.id = 'link'; i.onclick = () => i.select();
+  return add(el('div','card'), el('p','turn','Ждём друга…'), b, i);
 }
 
-function freeSeats(){
-  try { sessionStorage.removeItem('si'); } catch(e){}
-  location.href = location.href.split('#')[0];
-  location.reload();
-}
-
-let armed = false;
-function render(){
-  $.replaceChildren(el('h1','','Своя игра'));
-  if(!mode){ $.append(...menu()); if(note) $.append(el('p','note',note)); return; }
-  const waiting = mode==='online' && S.ids.includes('');
-  const active = S.cur ? S.cur.who : S.turn;
-  const over = S.used.length === 25;
+function view(){
+  const out = [el('h1','','Своя игра')];
+  if(!mode){
+    const c = el('input'); c.id='name'; c.placeholder='Ваше имя'; c.maxLength=14; c.value = store.get('si-name') || '';
+    out.push(add(el('div','card'), el('h2','', room ? 'Друг зовёт вас играть!' : 'Игра на двоих · 7 класс'), c,
+      el('button','gold', room ? '🎮 Войти в игру' : '🎮 Играть с другом', () => start(c.value.trim()))));
+    if(!room) out.push(el('button','ghost','Играть вдвоём на одном телефоне', local));
+    else out.push(el('button','ghost','Создать свою игру', leave));
+    if(note) out.push(el('p','note',note));
+    return out;
+  }
+  if(mode === 'online' && (!S || mySeat() < 0)){
+    out.push(add(el('div','card'), el('p','turn', note || (slow && !S ? 'Игру пока не нашли. Проверьте интернет и ссылку, или пусть друг откроет свою игру.' : 'Подключаемся…'))));
+    out.push(el('button','ghost','В начало', leave)); return out;
+  }
+  const waiting = S.ids.includes(''), over = S.used.length === 25, active = S.cur ? S.cur.who : S.turn;
   const bar = el('div','scores');
-  [0,1].forEach(p => add(bar, add(el('div','score'+(!over && !waiting && p===active?' on':'')),
-    el('div','', (S.names[p] || 'Свободно') + (mySeat()===p?' (вы)':'')), el('div','num',String(S.scores[p])))));
-  $.append(bar);
-  if(waiting) $.append(isHost ? invite() : el('p','note','Ждём подключения…'));
+  [0,1].forEach(p => add(bar, add(el('div','score'+(!over && !waiting && p===active ? ' on':'')),
+    el('div','',(S.names[p] || '???') + (mode==='online' && mySeat()===p ? ' (вы)':'')),
+    el('b','',String(S.scores[p])),
+    el('small','', mode==='local' || !S.ids[p] ? ' ' : online(p) ? '🟢 в сети' : '⚪ не в сети'))));
+  out.push(bar);
+  if(mode === 'online' && !linked()) out.push(el('p','note','Переподключаемся…'));
+  if(waiting) out.push(invite());
   else if(over){
     const [x,y] = S.scores;
-    add($, add(el('div','card'), el('p','q', x===y ? 'Ничья!' : 'Победа: ' + S.names[x>y?0:1] + '!'),
-      el('button','main','Сыграть ещё раз', restart)));
+    out.push(add(el('div','card'), el('p','turn', x===y ? '🤝 Ничья!' : '🏆 Победа: ' + S.names[x>y?0:1] + '!'), el('button','gold','Сыграть ещё раз', again)));
   } else if(S.cur){
-    const c = S.cur, cat = Math.floor(c.i/5), q = C[cat][1][c.i%5];
-    const card = add(el('div','card'), el('h2','',C[cat][0]+' · '+(c.i%5+1)*10), el('p','q',q[0]));
+    const c = S.cur, cat = C[Math.floor(c.i/5)], q = cat[1][c.i%5];
+    const card = add(el('div','card'), el('h2','',cat[0]+' · '+(c.i%5+1)*10), el('p','q',q[0]));
     order(c.i).forEach(o => {
-      let cls = 'opt';
-      if(c.done && o===0) cls += ' ok';
-      if(c.wrong.includes(o)) cls += ' bad';
-      const b = el('button',cls,q[o+1],() => answer(o));
-      b.disabled = c.done || c.wrong.includes(o) || !may(c.who);
-      card.append(b);
+      const b = el('button','opt' + (c.done && o===0 ? ' ok' : '') + (c.wrong.includes(o) ? ' bad' : ''), q[o+1], () => answer(o));
+      b.disabled = c.done || c.wrong.includes(o) || !may(c.who); card.append(b);
     });
-    if(c.done){
-      card.append(el('p','note', c.win>=0 ? S.names[c.win]+' отвечает верно!' : 'Никто не угадал.'));
-      const b = el('button','main','Дальше',next); b.disabled = mode==='online' && mySeat()<0; card.append(b);
-    } else card.append(el('p','note', (c.wrong.length?'Мимо! Шанс переходит. ':'') + 'Отвечает: ' + S.names[c.who]));
-    $.append(card);
+    if(c.done) card.append(el('p','turn', c.win>=0 ? '✅ ' + S.names[c.win] + ' +' + (c.i%5+1)*10 : 'Никто не угадал'), el('button','gold','Дальше', next));
+    else card.append(el('p','turn', (c.wrong.length ? 'Мимо! ' : '') + (mode==='online' && mySeat()===c.who ? 'Ваш ответ!' : 'Отвечает ' + S.names[c.who])));
+    out.push(card);
   } else {
-    $.append(el('p','note','Выбирает вопрос: ' + S.names[S.turn]));
+    out.push(el('p','turn', mode==='online' && mySeat()===S.turn ? '👉 Ваш ход, выбирайте!' : 'Выбирает ' + S.names[S.turn]));
     C.forEach((cat,ci) => {
       const row = el('div','row');
-      for(let k=0;k<5;k++){
-        const i = ci*5+k, used = S.used.includes(i);
-        const b = el('button','', used?'—':String((k+1)*10), () => pick(i));
-        b.disabled = used || !may(S.turn); row.append(b);
-      }
-      $.append(add(el('div'), el('h2','',cat[0]), row));
+      for(let k=0;k<5;k++){ const i = ci*5+k, used = S.used.includes(i); const b = el('button','', used ? '✓' : String((k+1)*10), () => pick(i)); b.disabled = used || !may(S.turn); row.append(b); }
+      out.push(add(el('div'), el('h2','',cat[0]), row));
     });
   }
-  if(note) $.append(el('p','note',note));
-  $.append(el('button','', armed ? 'Нажмите ещё раз, чтобы сбросить' : 'Выйти в меню', () => {
-    if(!armed){ armed = true; return render(); }
-    armed = false;
-    if(mode==='local'){ mode=null; S=null; render(); } else freeSeats();
-  }));
+  out.push(el('button','ghost','Выйти', leave));
+  return out;
 }
+function render(){
+  const nodes = view(), box = add(el('div'), ...nodes);
+  const key = box.innerHTML + '|' + (S ? S.rev : 0);
+  if(key === lastHtml) return;   // не перерисовываем без изменений, чтобы кнопки не "съедали" нажатия
+  lastHtml = key; $.replaceChildren(...nodes);
+  if(S && S.used.length === 25 && celebrated !== S.rev){ celebrated = S.rev; confetti(); }
+}
+function confetti(){ for(let k=0;k<70;k++){ const i = el('i','c'); i.style.left = Math.random()*100+'vw'; i.style.background = ['#ffcb3d','#5ed3ff','#3ddc97','#ff6b7a'][k%4]; i.style.animationDelay = Math.random()+'s'; document.body.append(i); setTimeout(() => i.remove(), 4200); } }
 
-try {
-  me = sessionStorage.getItem('siid') || me; sessionStorage.setItem('siid', me);
-  const saved = JSON.parse(sessionStorage.getItem('si'));
-  if(saved && saved.room === room && window.mqtt){ isHost = true; S = saved.S; myName = saved.name; connect(); }
-} catch(e){}
-if(!mode) render();
-addEventListener('hashchange', () => { if(!mode){ room = location.hash.slice(1).replace(/[^a-z0-9]/gi,''); render(); } });
-})();
+setInterval(() => { if(mode === 'online'){ ping(); render(); } }, 3000);
+// iPhone усыпляет фоновые вкладки: после возвращения подключаемся заново
+document.addEventListener('visibilitychange', () => { if(!document.hidden && mode === 'online') connect(); });
+addEventListener('online', () => { if(mode === 'online') connect(); });
+addEventListener('hashchange', () => location.reload());
+// после обновления страницы сразу возвращаемся в свою игру
+try { const old = JSON.parse(store.get('si-room-'+room)); if(room && old && old.ids.includes(me) && window.mqtt){ mode = 'online'; S = old; connect(); } } catch(e){}
+render();
 </script>
