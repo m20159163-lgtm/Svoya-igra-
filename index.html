@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{margin:0}</style>
+<title>Своя игра на двоих</title>
+<meta name="claude:search" content="Своя игра, викторина в духе Jeopardy на двух игроков. Пять разделов по программе 7 класса, по пять вопросов стоимостью от 10 до 50 баллов. Можно играть по очереди на одном устройстве или онлайн.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@600;800&family=Onest:wght@400;600&display=swap">
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<style>
+/* layout: score bar, then one band per category with five value tiles */
+:root{color-scheme:dark;--bg:#0d1440;--panel:#18215c;--tile:#2433a0;--fg:#f3f4ff;--mut:#aab1e8;--gold:#ffcb3d;--ok:#3ddc97;--bad:#ff6b7a;--p2:#5ed3ff}
+body{background:var(--bg);color:var(--fg);font:16px/1.45 Onest,system-ui,sans-serif}
+main{max-width:760px;margin:0 auto;padding-block:20px 40px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:14px}
+h1,h2,.num{font-family:Unbounded,Onest,system-ui,sans-serif}
+h1{margin:0;font-size:clamp(28px,8vw,44px);color:var(--gold);text-align:center}
+h2{margin:0 0 6px;font-size:14px}
+p{margin:0}
+button,input{font:inherit;border-radius:10px;border:0;padding:12px 14px}
+button{background:var(--tile);color:var(--fg);cursor:pointer;font-weight:600}
+button:disabled{cursor:default;opacity:.55}
+button:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+input{background:var(--fg);color:var(--bg);width:100%;box-sizing:border-box}
+.main{background:var(--gold);color:var(--bg)}
+.card{background:var(--panel);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:10px}
+.scores{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.score{background:var(--panel);border-radius:14px;padding:10px;text-align:center;border:3px solid transparent;min-width:0;overflow-wrap:anywhere}
+.score.on{border-color:var(--gold)}
+.score .num{font-size:28px;color:var(--gold)}
+.score:last-child .num{color:var(--p2)}
+.row{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.row button{font-family:Unbounded,Onest,sans-serif;color:var(--gold);padding:14px 0}
+.row button:disabled{background:var(--panel)}
+.q{font-size:20px;font-weight:600}
+.opt{text-align:left}
+.opt.ok{background:var(--ok);color:var(--bg);opacity:1}
+.opt.bad{background:var(--bad);color:var(--bg);opacity:1}
+.note{color:var(--mut);font-size:14px;text-align:center}
+</style>
+<main id="app"><h1>Своя игра</h1></main>
+<script>
+(() => {
+// Первый вариант в каждом вопросе правильный, порядок перемешивается при показе
+const C = [
+["Алгебра",[
+["Чему равно 2³?","8","6","9","5"],
+["Раскройте скобки: 3(x + 4)","3x + 12","3x + 4","x + 12","3x + 7"],
+["Решите уравнение: 5x − 7 = 18","x = 5","x = 4","x = 2,2","x = 6"],
+["На какие множители раскладывается a² − b²?","(a − b)(a + b)","(a − b)(a − b)","(a + b)(a + b)","a(a − b)"],
+["Вычислите: 2⁵ · 2³ : 2⁶","4","2","8","16"]]],
+["Геометрия",[
+["Чему равна сумма углов треугольника?","180°","90°","360°","270°"],
+["Чему равна сумма смежных углов?","180°","90°","360°","100°"],
+["Как называется отрезок от вершины треугольника до середины противоположной стороны?","Медиана","Биссектриса","Высота","Средняя линия"],
+["Катет, лежащий против угла 30°, равен…","половине гипотенузы","гипотенузе","трети гипотенузы","другому катету"],
+["Угол при вершине равнобедренного треугольника 40°. Чему равен угол при основании?","70°","40°","80°","140°"]]],
+["Физика",[
+["В каких единицах измеряется сила?","Ньютоны","Джоули","Ватты","Паскали"],
+["По какой формуле находят скорость?","v = s / t","v = s · t","v = t / s","v = m / V"],
+["Чему равна плотность воды?","1000 кг/м³","100 кг/м³","10 кг/м³","1 кг/м³"],
+["По какой формуле находят давление?","p = F / S","p = F · S","p = m / V","p = S / F"],
+["Переведите 72 км/ч в м/с","20 м/с","72 м/с","7,2 м/с","25 м/с"]]],
+["Биология",[
+["Какой орган перекачивает кровь?","Сердце","Печень","Лёгкие","Почки"],
+["Как называется образование органических веществ растениями на свету?","Фотосинтез","Дыхание","Испарение","Брожение"],
+["В каком органоиде находится хлорофилл?","Хлоропласт","Ядро","Вакуоль","Митохондрия"],
+["Какая наука изучает грибы?","Микология","Ботаника","Энтомология","Орнитология"],
+["Какой органоид называют энергетической станцией клетки?","Митохондрия","Рибосома","Ядро","Вакуоль"]]],
+["География",[
+["Какой океан самый большой?","Тихий","Атлантический","Индийский","Северный Ледовитый"],
+["Какой материк самый большой?","Евразия","Африка","Северная Америка","Антарктида"],
+["Как называется линия нулевой широты?","Экватор","Гринвичский меридиан","Северный тропик","Полярный круг"],
+["Каким прибором измеряют атмосферное давление?","Барометр","Термометр","Гигрометр","Анемометр"],
+["Какой жёлоб самый глубокий в мире?","Марианский","Пуэрто-Рико","Яванский","Курило-Камчатский"]]]
+];
+const $ = document.getElementById('app');
+let mode = null, S = null, client = null, base = '', isHost = false, myName = '', note = '';
+let room = location.hash.slice(1).replace(/[^a-z0-9]/gi,'');
+let me = Math.random().toString(36).slice(2,12);
+
+const fresh = () => ({names:['',''], ids:['',''], scores:[0,0], used:[], turn:0, cur:null});
+const clone = o => JSON.parse(JSON.stringify(o));
+const order = i => { const a=[0,1,2,3]; let s=i*7+3; for(let k=3;k>0;k--){ s=(s*31+17)%101; const j=s%(k+1); [a[k],a[j]]=[a[j],a[k]]; } return a; };
+
+function el(tag, cls, text, on){
+  const e = document.createElement(tag);
+  if(cls) e.className = cls;
+  if(text !== undefined) e.textContent = text;
+  if(on) e.onclick = on;
+  return e;
+}
+const add = (p, ...kids) => { p.append(...kids); return p; };
+
+function commit(next){
+  if(mode === 'local'){ S = next; return render(); }
+  next.rev = (S.rev||0) + 1;
+  if(isHost){ S = next; save(); send(); }
+  else client.publish(base+'/act', JSON.stringify({from:me, rev:S.rev, next}), {qos:1});
+  render();
+}
+const mySeat = () => mode === 'local' ? null : S.ids.indexOf(me);
+const may = p => mode === 'local' || mySeat() === p;
+
+function pick(i){ const n = clone(S); n.cur = {i, who:n.turn, first:n.turn, wrong:[], done:false, win:-1}; commit(n); }
+function answer(o){
+  const n = clone(S), c = n.cur, val = (c.i % 5 + 1) * 10;
+  if(o === 0){ n.scores[c.who] += val; c.done = true; c.win = c.who; n.turn = c.who; }
+  else {
+    c.wrong.push(o);
+    if(c.wrong.length === 1) c.who = 1 - c.who;
+    else { c.done = true; n.turn = 1 - c.first; }
+  }
+  commit(n);
+}
+function next(){ const n = clone(S); n.used.push(n.cur.i); n.cur = null; commit(n); }
+function restart(){ const n = fresh(); n.names = S.names; n.ids = S.ids; commit(n); }
+
+function menu(){
+  const out = [];
+  if(!room){
+    const a = el('input'); a.id='n1'; a.placeholder='Имя первого игрока'; a.maxLength=16;
+    const b = el('input'); b.id='n2'; b.placeholder='Имя второго игрока'; b.maxLength=16;
+    out.push(add(el('div','card'), el('h2','','Вдвоём на одном телефоне'), a, b,
+      el('button','', 'Играть здесь', () => { mode='local'; S=fresh(); S.names=[a.value.trim()||'Игрок 1', b.value.trim()||'Игрок 2']; render(); })));
+  }
+  const c = el('input'); c.id='n3'; c.placeholder='Ваше имя'; c.maxLength=16;
+  const go = el('button','main', room ? 'Присоединиться к другу' : 'Создать игру и получить ссылку', () => start(c.value.trim()));
+  go.disabled = !window.mqtt;
+  out.unshift(add(el('div','card'), el('h2','', room ? 'Вас пригласили в игру' : 'Онлайн с другом'), c, go));
+  if(!window.mqtt) out.push(el('p','note','Онлайн не загрузился. Проверьте интернет и обновите страницу.'));
+  return out;
+}
+
+const save = () => { try { sessionStorage.setItem('si', JSON.stringify({room, S, name:myName})); } catch(e){} };
+const send = () => client.publish(base+'/state', JSON.stringify(S), {qos:1, retain:true});
+
+function start(name){
+  myName = name || (room ? 'Гость' : 'Игрок 1');
+  if(!room){
+    isHost = true; room = Math.random().toString(36).slice(2,10);
+    S = fresh(); S.rev = 1; S.ids[0] = me; S.names[0] = myName;
+    history.replaceState(null,'','#'+room); save();
+  }
+  connect();
+}
+
+function connect(){
+  mode = 'online'; base = 'svoyaigra7/' + room;
+  if(!S){ S = fresh(); note = 'Подключаемся… Друг должен держать игру открытой.'; }
+  client = mqtt.connect('wss://broker.emqx.io:8084/mqtt', {clientId:'si_'+me+Math.random().toString(36).slice(2,6)});
+  const hello = () => client.publish(base+'/join', JSON.stringify({id:me, name:myName}), {qos:1});
+  client.on('connect', () => {
+    client.subscribe(isHost ? [base+'/join', base+'/act'] : [base+'/state'], {qos:1}, () => isHost ? send() : hello());
+  });
+  client.on('message', (topic, data) => {
+    let m; try { m = JSON.parse(data.toString()); } catch(e){ return; }
+    if(!isHost){
+      if(!m.ids || (m.rev||0) < (S.rev||0)) return;
+      S = m; note = '';
+      if(!S.ids.includes(me)){ if(S.ids.includes('')) hello(); else note = 'Оба места уже заняты.'; }
+    } else if(topic.endsWith('/join')){
+      if(S.ids[1] && S.ids[1] !== m.id) return send();
+      S.ids[1] = m.id; S.names[1] = String(m.name).slice(0,16); S.rev++; save(); send();
+    } else {
+      if(m.from !== S.ids[1] || m.rev !== S.rev) return send();
+      S = m.next; save(); send();
+    }
+    render();
+  });
+  client.on('offline', () => { note = 'Нет связи, переподключаемся…'; render(); });
+  client.on('reconnect', () => {});
+  render();
+}
+
+function invite(){
+  const url = location.href.split('#')[0] + '#' + room;
+  const i = el('input'); i.value = url; i.readOnly = true; i.id = 'link';
+  const b = el('button','main','Скопировать ссылку', () => {
+    i.select();
+    navigator.clipboard?.writeText(url).then(() => b.textContent = 'Скопировано', () => {});
+  });
+  return add(el('div','card'), el('h2','','Отправьте ссылку другу'), i, b);
+}
+
+function freeSeats(){
+  try { sessionStorage.removeItem('si'); } catch(e){}
+  location.href = location.href.split('#')[0];
+  location.reload();
+}
+
+let armed = false;
+function render(){
+  $.replaceChildren(el('h1','','Своя игра'));
+  if(!mode){ $.append(...menu()); if(note) $.append(el('p','note',note)); return; }
+  const waiting = mode==='online' && S.ids.includes('');
+  const active = S.cur ? S.cur.who : S.turn;
+  const over = S.used.length === 25;
+  const bar = el('div','scores');
+  [0,1].forEach(p => add(bar, add(el('div','score'+(!over && !waiting && p===active?' on':'')),
+    el('div','', (S.names[p] || 'Свободно') + (mySeat()===p?' (вы)':'')), el('div','num',String(S.scores[p])))));
+  $.append(bar);
+  if(waiting) $.append(isHost ? invite() : el('p','note','Ждём подключения…'));
+  else if(over){
+    const [x,y] = S.scores;
+    add($, add(el('div','card'), el('p','q', x===y ? 'Ничья!' : 'Победа: ' + S.names[x>y?0:1] + '!'),
+      el('button','main','Сыграть ещё раз', restart)));
+  } else if(S.cur){
+    const c = S.cur, cat = Math.floor(c.i/5), q = C[cat][1][c.i%5];
+    const card = add(el('div','card'), el('h2','',C[cat][0]+' · '+(c.i%5+1)*10), el('p','q',q[0]));
+    order(c.i).forEach(o => {
+      let cls = 'opt';
+      if(c.done && o===0) cls += ' ok';
+      if(c.wrong.includes(o)) cls += ' bad';
+      const b = el('button',cls,q[o+1],() => answer(o));
+      b.disabled = c.done || c.wrong.includes(o) || !may(c.who);
+      card.append(b);
+    });
+    if(c.done){
+      card.append(el('p','note', c.win>=0 ? S.names[c.win]+' отвечает верно!' : 'Никто не угадал.'));
+      const b = el('button','main','Дальше',next); b.disabled = mode==='online' && mySeat()<0; card.append(b);
+    } else card.append(el('p','note', (c.wrong.length?'Мимо! Шанс переходит. ':'') + 'Отвечает: ' + S.names[c.who]));
+    $.append(card);
+  } else {
+    $.append(el('p','note','Выбирает вопрос: ' + S.names[S.turn]));
+    C.forEach((cat,ci) => {
+      const row = el('div','row');
+      for(let k=0;k<5;k++){
+        const i = ci*5+k, used = S.used.includes(i);
+        const b = el('button','', used?'—':String((k+1)*10), () => pick(i));
+        b.disabled = used || !may(S.turn); row.append(b);
+      }
+      $.append(add(el('div'), el('h2','',cat[0]), row));
+    });
+  }
+  if(note) $.append(el('p','note',note));
+  $.append(el('button','', armed ? 'Нажмите ещё раз, чтобы сбросить' : 'Выйти в меню', () => {
+    if(!armed){ armed = true; return render(); }
+    armed = false;
+    if(mode==='local'){ mode=null; S=null; render(); } else freeSeats();
+  }));
+}
+
+try {
+  me = sessionStorage.getItem('siid') || me; sessionStorage.setItem('siid', me);
+  const saved = JSON.parse(sessionStorage.getItem('si'));
+  if(saved && saved.room === room && window.mqtt){ isHost = true; S = saved.S; myName = saved.name; connect(); }
+} catch(e){}
+if(!mode) render();
+addEventListener('hashchange', () => { if(!mode){ room = location.hash.slice(1).replace(/[^a-z0-9]/gi,''); render(); } });
+})();
+</script>
